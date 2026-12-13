@@ -1,0 +1,10 @@
+shazamio>=0.9
+sounddevice>=0.5
+numpy>=2.0
+aiohttp>=3.9
+pywebview>=5
+winrt-runtime
+winrt-Windows.Foundation
+winrt-Windows.Media
+winrt-Windows.Media.Playback
+winrt-Windows.Storage.Streams

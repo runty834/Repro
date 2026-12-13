@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repro</title>
+<link rel="icon" href="/static/icon.png">
+<style>
+  /* Todo se mide en vh: la pantalla escala igual en 1080p que en 1440p o 4K.
+     Referencia a 1080 px de alto: carátula 520 px, título 30 px, letra 31 px.
+     Carátula y letra forman un solo bloque centrado en la pantalla. */
+  :root {
+    --ink: #fff; --soft: rgba(255,255,255,.78); --muted: rgba(255,255,255,.52); --faint: rgba(255,255,255,.3);
+    --line: rgba(255,255,255,.16); --glass: rgba(255,255,255,.1); --accent: #ffd27a; --lb: #eb743b;
+    --art: min(48vh, 34vw);
+    --lyr: min(64vh, 44vw);   /* ancho de la columna de letra */
+    --gutter: max(6vw, 24px);
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { height: 100%; margin: 0; background: #121216; color: var(--ink); overflow: hidden;
+    font: 16px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; }
+
+  /* ---- fondo: la carátula reducida a 96 px y desenfocada en el canvas da un campo de color suave;
+     solo se mueve con transform (barato), nunca se anima un desenfoque. */
+  .bg { position: fixed; inset: 0; overflow: hidden; z-index: 0; background: #121216; }
+  .bg canvas { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%;
+    transition: opacity 1.4s; animation: drift 60s ease-in-out infinite alternate; }
+  .bg::after { content: ""; position: absolute; inset: 0; background:
+    linear-gradient(90deg, rgba(0,0,0,.38), rgba(0,0,0,.55) 55%, rgba(0,0,0,.62)); }
+  @keyframes drift { from { transform: rotate(0deg) scale(1.05); } to { transform: rotate(14deg) scale(1.25) translate(3%, -2%); } }
+  @media (prefers-reduced-motion: reduce) { .bg canvas { animation: none; } }
+
+  main { position: relative; z-index: 1; height: 100%; display: grid; align-items: center;
+    justify-content: center; grid-template-columns: var(--art) var(--lyr); column-gap: min(9vh, 6vw);
+    padding: 0 var(--gutter); }
+
+  /* ---- columna izquierda: carátula y datos debajo */
+  .now { width: var(--art); }
+  .art { position: relative; width: var(--art); aspect-ratio: 1; border-radius: max(1vh, 8px); overflow: hidden;
+    background: rgba(255,255,255,.06); box-shadow: 0 2.4vh 6vh rgba(0,0,0,.45); }
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s; }
+  .art img.show { opacity: 1; }
+  .art .disc { position: absolute; inset: 24%; transition: opacity .6s; opacity: .9;
+    background: url(/static/disc.png) center / contain no-repeat;
+    filter: drop-shadow(0 1.2vh 2.4vh rgba(0,0,0,.45));
+    animation: spin 2.4s linear infinite; animation-play-state: paused; }
+  body.spinning .art .disc { animation-play-state: running; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .art .disc { animation: none; } }
+  .art.has .disc { opacity: 0; }
+
+  .meta { margin-top: 3vh; }
+  h1 { font: 600 max(2.8vh, 19px)/1.18 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    margin: 0; letter-spacing: -.01em; text-wrap: balance;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: .08em; }
+  .artist { font-size: max(2.3vh, 16px); color: var(--soft); margin-top: .35vh;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .album { font-size: max(1.65vh, 13px); color: var(--muted); margin-top: .5vh;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .state { font-size: max(1.5vh, 13px); color: var(--accent); margin-top: .9vh; min-height: 1.4em; }
+
+  .progress { margin-top: 2.2vh; }
+  .track { height: max(.45vh, 4px); border-radius: 99px; background: var(--line); overflow: hidden; }
+  .track > div { height: 100%; width: 0; background: rgba(255,255,255,.9); border-radius: 99px; transition: width .25s linear; }
+  .times { display: flex; justify-content: space-between; margin-top: .9vh; font-size: max(1.4vh, 12px);
+    color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ---- columna derecha: letra (o disco / historial) */
+  .side { position: relative; height: 100%; }
+  .pane { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; display: none; }
+  .pane::-webkit-scrollbar { display: none; }
+  .pane.on { display: block; }
+
+  #lyrics { mask-image: linear-gradient(transparent 12%, #000 32%, #000 68%, transparent 88%); }
+  #lyrics::before { content: ""; display: block; height: 42vh; }
+  #lyrics::after { content: ""; display: block; height: 52vh; }
+  .ly { font: 700 max(2.9vh, 19px)/1.28 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -.01em; color: var(--faint); margin: 0 0 1.9vh; text-wrap: pretty;
+    transition: color .4s; }
+  .ly.now { color: var(--ink); }
+  .ly.past { color: rgba(255,255,255,.22); }
+  .plain { white-space: pre-wrap; font-size: max(2.1vh, 16px); line-height: 1.6; color: var(--soft);
+    max-width: 34em; padding: 12vh 0; }
+
+  .list { padding: 14vh 0; max-width: 44em; }
+  .list h2 { font: 600 max(2vh, 15px)/1.3 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    color: var(--muted); margin: 0 0 1.6vh; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; gap: 1em; align-items: center;
+    padding: 1.1vh 1.2vh; border-radius: 1vh; font-size: max(1.9vh, 15px); color: var(--muted);
+    font-variant-numeric: tabular-nums; }
+  li .t { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  li.current { background: var(--glass); }
+  li.current, li.current .t { color: var(--ink); font-weight: 600; }
+  .hist li { grid-template-columns: 2.6em minmax(0, 1fr) auto; }
+  .hist img { width: 2.6em; height: 2.6em; border-radius: .5vh; object-fit: cover; background: var(--glass); }
+  .hist small { display: block; color: var(--muted); font-size: .8em; }
+  .empty { color: var(--muted); font-size: max(2vh, 15px); position: absolute; top: 50%; transform: translateY(-50%); }
+
+  /* ---- controles: aparecen al mover el ratón y se ocultan solos */
+  .chrome { position: fixed; z-index: 2; display: flex; gap: 8px; align-items: center; transition: opacity .5s; }
+  .chrome.top { top: max(2.6vh, 14px); right: var(--gutter); }
+  .chrome.top { gap: 10px; }
+  .chrome.bottom { bottom: max(2.6vh, 14px); left: var(--gutter); right: var(--gutter);
+    font-size: 12px; color: var(--muted); flex-wrap: wrap; gap: 16px; }
+  .icon { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; cursor: pointer;
+    border-radius: 50%; border: 1px solid var(--line); background: rgba(0,0,0,.28); color: var(--soft); }
+  .icon:hover { color: var(--ink); background: rgba(0,0,0,.42); }
+  .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round; }
+  #fullscreen .collapse, body.full #fullscreen .expand { display: none; }
+  body.full #fullscreen .collapse { display: block; }
+  body.idle .chrome { opacity: 0; pointer-events: none; }
+  body.idle { cursor: none; }
+  .seg { display: flex; padding: 3px; border-radius: 99px; background: rgba(0,0,0,.28); border: 1px solid var(--line); }
+  .seg button { border: 0; background: none; padding: 7px 16px; border-radius: 99px; cursor: pointer;
+    color: var(--soft); font-size: 14px; min-height: 36px; }
+  .seg button[aria-pressed="true"] { background: rgba(255,255,255,.88); color: #111; font-weight: 600; }
+  .btn { padding: 7px 14px; min-height: 36px; border-radius: 99px; border: 1px solid var(--line);
+    background: rgba(0,0,0,.28); cursor: pointer; color: var(--soft); font-size: 13px; }
+  .btn:hover, .seg button:hover { color: var(--ink); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1c1406; font-weight: 600; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  #lbChip[data-on="1"] .dot { background: var(--lb); }
+  .meter { display: inline-flex; align-items: center; gap: 8px; }
+  .meter .bar { width: 70px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .meter .bar > div { height: 100%; width: 0; transition: width .15s; }
+  .spacer { flex: 1; }
+  .error { color: #f2a189; }
+
+  /* ---- ventana estrecha o vertical: todo en una columna */
+  @media (max-aspect-ratio: 6/5) {
+    :root { --art: min(32vh, 70vw); --lyr: min(100%, 34em); }
+    main { grid-template-columns: minmax(0, 1fr); justify-content: stretch; grid-template-rows: auto minmax(0, 1fr);
+      align-items: start; padding-top: 9vh; row-gap: 3vh; }
+    .now { justify-self: center; text-align: center; }
+    .art { margin: 0 auto; }
+    .side { text-align: center; }
+    .ly, .plain, .list { margin-left: auto; margin-right: auto; }
+    .list { text-align: start; padding-top: 4vh; }
+    .empty { left: 0; right: 0; }
+    #lyrics::before { height: 16vh; } #lyrics::after { height: 30vh; }
+    #lyrics { mask-image: linear-gradient(transparent, #000 18%, #000 75%, transparent); }
+  }
+
+  /* ---- ajustes */
+  dialog { background: #1b1b21; color: var(--ink); border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px 26px; width: min(460px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h3 { margin: 0 0 10px; font-size: 16px; }
+  .brand { display: flex; gap: 14px; align-items: center; margin-bottom: 22px; }
+  .brand img { width: 52px; height: 52px; }
+  .brand b { display: block; font-size: 20px; }
+  .brand span { color: var(--muted); font-size: 13px; }
+  dialog h3.sep { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .seg.lang { width: max-content; }
+  dialog p { color: var(--soft); font-size: 15px; margin: 8px 0 14px; }
+  dialog a { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; }
+  input[type=password] { width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 10px;
+    border: 1px solid var(--line); background: #111116; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+  .msg { font-size: 14px; margin-top: 10px; min-height: 1.2em; color: var(--soft); }
+  .switch { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-top: 12px; }
+  [hidden] { display: none !important; }
+  .btn.danger { color: #ff8a80; border-color: rgba(255,138,128,.45); }
+  .btn.danger.solid { background: #c62828; color: #fff; border-color: #c62828; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .confirm { margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,138,128,.35);
+    background: rgba(198,40,40,.12); }
+  .confirm p { margin: 0 0 4px; }
+</style>
+</head>
+<body>
+<div class="bg"><canvas id="bgA" width="96" height="96"></canvas><canvas id="bgB" width="96" height="96" style="opacity:0"></canvas></div>
+
+<main>
+  <section class="now">
+    <div id="art" class="art"><div class="disc"></div><img id="imgA" alt=""><img id="imgB" alt=""></div>
+    <div class="meta">
+      <h1 id="title"></h1>
+      <div id="artist" class="artist"></div>
+      <div id="album" class="album"></div>
+      <div id="state" class="state"></div>
+      <div class="progress">
+        <div class="track"><div id="bar"></div></div>
+        <div class="times"><span id="pos">–:––</span><span id="dur">–:––</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="side">
+    <div id="lyrics" class="pane on"></div>
+    <div id="disc" class="pane"><div class="list"><h2 id="discHead"></h2><ol id="tracklist"></ol></div></div>
+    <div id="history" class="pane"><div class="list"><h2 data-i18n="historyHead"></h2><ol id="historyList" class="hist"></ol></div></div>
+  </section>
+</main>
+
+<div class="chrome top">
+  <div class="seg views" role="group" data-i18n-label="view">
+    <button id="vLyrics" data-view="lyrics" aria-pressed="true" data-i18n="lyrics"></button>
+    <button id="vDisc" data-view="disc" aria-pressed="false" data-i18n="disc"></button>
+    <button id="vHistory" data-view="history" aria-pressed="false" data-i18n="history"></button>
+  </div>
+  <button class="icon" id="openSettings" data-i18n-title="settings" data-i18n-label="settings">
+    <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+  </button>
+</div>
+<div class="chrome bottom">
+  <span class="meter" data-i18n-title="inputTitle"><span data-i18n="input"></span> <span class="bar"><div id="level"></div></span><span id="levelTxt"></span></span>
+  <span id="lbChip" class="chip"><span class="dot"></span><span id="lbTxt">ListenBrainz</span></span>
+  <span id="error" class="error"></span>
+  <span class="spacer"></span>
+  <button class="icon" id="fullscreen" data-i18n-title="fullscreenTitle" data-i18n-label="fullscreenTitle">
+    <svg class="expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    <svg class="collapse" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+  </button>
+</div>
+
+<dialog id="settings">
+  <div class="brand"><img src="/static/icon.png" alt=""><div><b>Repro</b><span data-i18n="tagline"></span></div></div>
+  <h3 data-i18n="language"></h3>
+  <div class="seg lang" role="group" data-i18n-label="language">
+    <button data-lang="es" aria-pressed="false">Español</button>
+    <button data-lang="en" aria-pressed="false">English</button>
+  </div>
+
+  <h3 class="sep">ListenBrainz</h3>
+  <div id="lbSetup">
+    <p><span data-i18n="lbIntro1"></span> <a id="tokenLink">listenbrainz.org/settings</a> <span data-i18n="lbIntro2"></span></p>
+    <label for="token" data-i18n="tokenLabel"></label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false">
+    <div class="row"><button class="btn primary" id="connect" data-i18n="connect"></button></div>
+  </div>
+  <div id="lbDone" hidden>
+    <p><span data-i18n="connectedAs"></span> <b id="lbUser"></b>. <span data-i18n="lbRule"></span></p>
+    <label class="switch"><input type="checkbox" id="lbEnabled"> <span data-i18n="lbToggle"></span></label>
+    <div class="row"><button class="btn" id="disconnect" data-i18n="disconnect"></button></div>
+  </div>
+  <div id="lbMsg" class="msg"></div>
+
+  <h3 class="sep" data-i18n="history"></h3>
+  <p id="histInfo"></p>
+  <div class="row" id="histStart"><button class="btn danger" id="clearHist" data-i18n="clearHistory"></button></div>
+  <div class="confirm" id="histConfirm" hidden>
+    <p id="histAsk"></p>
+    <div class="row">
+      <button class="btn" id="histCancel" data-i18n="cancel"></button>
+      <button class="btn danger" id="histYes"></button>
+    </div>
+  </div>
+  <div class="row"><button class="btn" id="closeSettings" data-i18n="close"></button></div>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+// ---- idioma de la interfaz (los títulos, álbumes y letras nunca se traducen)
+const I18N = {
+  es: {
+    waiting: "Listo para escuchar", insertDisc: "Reproduce un CD para empezar", pageTitle: "Repro",
+    recognizing: "Reconociendo la canción…", paused: "En pausa", noSignal: "No llega sonido por la entrada de línea. Revisa el cable.",
+    nextGuess: "Siguiente pista · confirmando", trackOf: "Pista {n} de {total}",
+    lyrics: "Letra", disc: "Disco", history: "Historial", view: "Vista", historyHead: "Escuchado recientemente",
+    lyricsLater: "Aquí verás la letra en cuanto reconozca la canción.", lyricsSearching: "Buscando la letra…",
+    instrumental: "Instrumental", lyricsNone: "No hay letra disponible para esta canción.",
+    discSearching: "Buscando las pistas de este CD…", discLater: "Aquí verás las pistas del CD en cuanto lo reconozca.",
+    tracks: "{title} · {n} pistas", nothingYet: "Las canciones aparecen aquí cuando escuchas la mitad (o 4 minutos).",
+    input: "Entrada", inputTitle: "Nivel de la entrada de línea", settings: "Ajustes",
+    fullscreen: "Pantalla completa", fullscreenTitle: "Pantalla completa (F11)",
+    noResponse: "Repro no responde. Ciérralo y vuelve a abrirlo.", error: "Error",
+    lbOff: "ListenBrainz sin conectar", lbPaused: "ListenBrainz en pausa",
+    language: "Idioma",
+    lbIntro1: "Registra en tu perfil de ListenBrainz lo que escuchas. Es gratis: copia tu token de usuario desde",
+    lbIntro2: "(se abre en tu navegador) y pégalo aquí.",
+    tokenLabel: "Token de usuario", connect: "Conectar", connectedAs: "Conectado como",
+    lbRule: "Cada canción se registra cuando la escuchas la mitad (o 4 minutos).",
+    lbToggle: "Registrar lo que escucho", disconnect: "Desconectar", close: "Cerrar",
+    historyCount: "{n} canciones guardadas en este equipo. Una canción entra al historial cuando escuchas la mitad (o 4 minutos).",
+    historyEmpty: "El historial está vacío.", historyCleared: "Historial borrado.",
+    historyCount1: "1 canción guardada en este equipo. Una canción entra al historial cuando escuchas la mitad (o 4 minutos).",
+    clearAsk1One: "¿Borrar la canción del historial?",
+    clearHistory: "Borrar historial…", cancel: "Cancelar",
+    clearAsk1: "¿Borrar las {n} canciones del historial?", clearYes1: "Borrar historial",
+    clearAsk2: "Última confirmación: el historial se borrará para siempre y no se puede deshacer.", clearYes2: "Sí, borrar para siempre",
+    missing_token: "Pega tu token de usuario.", invalid_token: "Ese token no es válido.",
+    exitFullscreen: "Salir de pantalla completa (F11)",
+    tagline: "Lo que suena en tu CD, con carátula y letra",
+  },
+  en: {
+    waiting: "Ready to listen", insertDisc: "Play a CD to get started", pageTitle: "Repro",
+    recognizing: "Recognizing the song…", paused: "Paused", noSignal: "No sound on the line input. Check the cable.",
+    nextGuess: "Next track · confirming", trackOf: "Track {n} of {total}",
+    lyrics: "Lyrics", disc: "Disc", history: "History", view: "View", historyHead: "Recently played",
+    lyricsLater: "Lyrics show up here once the song is recognized.", lyricsSearching: "Looking for lyrics…",
+    instrumental: "Instrumental", lyricsNone: "No lyrics available for this song.",
+    discSearching: "Looking up this CD's tracks…", discLater: "The CD's tracks show up here once it's recognized.",
+    tracks: "{title} · {n} tracks", nothingYet: "Songs show up here once you've heard half of them (or 4 minutes).",
+    input: "Input", inputTitle: "Line input level", settings: "Settings",
+    fullscreen: "Full screen", fullscreenTitle: "Full screen (F11)",
+    noResponse: "Repro isn't responding. Close it and open it again.", error: "Error",
+    lbOff: "ListenBrainz not connected", lbPaused: "ListenBrainz paused",
+    language: "Language",
+    lbIntro1: "Logs what you listen to on your ListenBrainz profile. It's free: copy your user token from",
+    lbIntro2: "(opens in your browser) and paste it here.",
+    tokenLabel: "User token", connect: "Connect", connectedAs: "Connected as",
+    lbRule: "A song is logged once you've heard half of it (or 4 minutes).",
+    lbToggle: "Log what I listen to", disconnect: "Disconnect", close: "Close",
+    historyCount: "{n} songs saved on this computer. A song is added once you've heard half of it (or 4 minutes).",
+    historyEmpty: "Your history is empty.", historyCleared: "History cleared.",
+    historyCount1: "1 song saved on this computer. A song is added once you've heard half of it (or 4 minutes).",
+    clearAsk1One: "Clear the song from your history?",
+    clearHistory: "Clear history…", cancel: "Cancel",
+    clearAsk1: "Clear {n} songs from your history?", clearYes1: "Clear history",
+    clearAsk2: "Final confirmation: your history will be deleted for good. This can't be undone.", clearYes2: "Yes, delete for good",
+    missing_token: "Paste your user token.", invalid_token: "That token isn't valid.",
+    exitFullscreen: "Exit full screen (F11)",
+    tagline: "What's playing on your CD, with artwork and lyrics",
+  },
+};
+let lang = localStorage.getItem("lang") || "es";  // se recuerda lo elegido en Ajustes
+if (!I18N[lang]) lang = "es";
+const t = (key, vars) => (I18N[lang][key] ?? I18N.es[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars?.[k] ?? "");
+const STATE_KEY = { reconociendo: "recognizing", pausa: "paused", "sin_señal": "noSignal" };
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = t(e.dataset.i18n));
+  document.querySelectorAll("[data-i18n-title]").forEach(e => e.title = t(e.dataset.i18nTitle));
+  document.querySelectorAll("[data-i18n-label]").forEach(e => e.setAttribute("aria-label", t(e.dataset.i18nLabel)));
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+}
+function setLanguage(l) {
+  lang = l; localStorage.setItem("lang", l);
+  lastAlbumKey = lastHistKey = lastLyricsKey = "";  // volver a pintar listas y avisos
+  applyLanguage(); updateFullscreenLabel(); renderHistSettings(); render();
+}
+let state = null, receivedAt = 0, lastAlbumKey = "", lastHistKey = "", lastCover = null, lastLyricsKey = "";
+let lyricLines = [], currentLine = -2, userScrolledAt = 0;
+let view = "lyrics", viewChosen = false, viewFor = null;
+
+const fmt = s => {
+  if (s == null || !isFinite(s)) return "–:––";
+  s = Math.max(0, Math.floor(s));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const thumb = url => url && url.includes("mzstatic.com") ? url.replace(/\/\d+x\d+[a-z]*\.(jpg|png|webp)$/, "/160x160bb.jpg") : url;
+
+// ---- vistas: Letra / Disco / Historial
+function setView(v, byUser) {
+  view = v; if (byUser) viewChosen = true;
+  document.querySelectorAll(".seg button[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === v));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === v));
+  currentLine = -2;
+}
+document.querySelectorAll(".seg button[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view, true)));
+$("lyrics").addEventListener("wheel", () => userScrolledAt = performance.now(), { passive: true });
+
+// ---- carátula: precarga, fundido y fondo de color hecho con la propia carátula
+let front = "A";
+function paintBackground(canvas, img) {
+  // Se desenfoca una sola vez al pintar (imagen fija); luego solo se mueve con transform.
+  const c = canvas.getContext("2d"), w = canvas.width, h = canvas.height, m = w * 0.25;
+  c.filter = "blur(7px) saturate(1.6) brightness(.72)";
+  try { c.drawImage(img, -m, -m, w + 2 * m, h + 2 * m); }
+  catch { c.filter = "none"; c.fillStyle = "#222"; c.fillRect(0, 0, w, h); }
+}
+function setCover(url) {
+  if (url === lastCover) return;
+  lastCover = url;
+  if (!url) {
+    ["imgA", "imgB"].forEach(i => $(i).classList.remove("show"));
+    $("art").classList.remove("has"); $("bgA").style.opacity = 0; $("bgB").style.opacity = 0;
+    return;
+  }
+  const pre = new Image();
+  pre.decoding = "async";
+  pre.onload = () => {
+    if (lastCover !== url) return;
+    const back = front === "A" ? "B" : "A";
+    $("img" + back).src = url;
+    $("img" + back).classList.add("show"); $("img" + front).classList.remove("show");
+    paintBackground($("bg" + back), pre);
+    $("bg" + back).style.opacity = 1; $("bg" + front).style.opacity = 0;
+    $("art").classList.add("has");
+    front = back;
+  };
+  pre.src = url;
+}
+
+function currentPosition() {
+  const s = state; if (!s || s.position == null) return null;
+  let pos = s.position;
+  if (s.advancing) pos += (performance.now() - receivedAt) / 1000;
+  return s.duration ? Math.min(pos, s.duration) : pos;
+}
+
+// ---- letra
+function renderLyrics(s) {
+  const L = s.lyrics, tr = s.track;
+  const key = L ? JSON.stringify([L.for, L.loading, !!L.synced, !!L.plain]) : (tr ? "none" : "empty");
+  if (key === lastLyricsKey) return;
+  lastLyricsKey = key; lyricLines = []; currentLine = -2;
+  const box = $("lyrics"); box.replaceChildren(); box.scrollTop = 0;
+  const note = text => box.append(el("div", "empty", text));
+  if (!tr) return note(t("lyricsLater"));
+  if (!L || L.loading) return note(t("lyricsSearching"));
+  if (L.synced && L.synced.length) {
+    lyricLines = L.synced;
+    L.synced.forEach(l => box.append(el("p", "ly", l.text || "♪")));
+    return;
+  }
+  if (L.instrumental) return note(t("instrumental"));
+  if (L.plain) return box.append(el("div", "plain", L.plain));
+  note(t("lyricsNone"));
+}
+
+function tickLyrics(pos) {
+  if (!lyricLines.length || pos == null) return;
+  let i = -1;
+  for (let k = 0; k < lyricLines.length && lyricLines[k].t <= pos + 0.15; k++) i = k;
+  const box = $("lyrics"), nodes = box.children;
+  if (i !== currentLine) {
+    currentLine = i;
+    for (let k = 0; k < nodes.length; k++) {
+      nodes[k].classList.toggle("now", k === i);
+      nodes[k].classList.toggle("past", k < i);
+    }
+  }
+  if (!box.classList.contains("on") || performance.now() - userScrolledAt < 4000) return;
+  const n = nodes[Math.max(i, 0)];
+  const target = Math.max(0, n.offsetTop - box.clientHeight * 0.42);
+  const dist = Math.abs(box.scrollTop - target);
+  if (dist > 20) box.scrollTo({ top: target, behavior: dist > box.clientHeight ? "auto" : "smooth" });
+}
+
+// ---- disco e historial
+function renderTracklist(s) {
+  const album = s.album;
+  const key = album ? `${album.mbid}|${s.track_index}` : (s.track ? "none" : "");
+  if (key === lastAlbumKey) return;
+  lastAlbumKey = key;
+  const ol = $("tracklist"); ol.replaceChildren();
+  if (!album) {
+    $("discHead").textContent = t("disc");
+    ol.append(el("li", "", t(s.track ? "discSearching" : "discLater")));
+    return;
+  }
+  $("discHead").textContent = t("tracks", { title: album.title, n: album.tracks.length });
+  album.tracks.forEach((x, i) => {
+    const li = el("li", i === s.track_index ? "current" : "");
+    li.append(el("span", "", x.number), el("span", "t", x.title), el("span", "", fmt(x.duration)));
+    ol.append(li);
+  });
+}
+
+function renderHistory(s) {
+  const key = s.history.map(h => h.at).join(",");
+  if (key === lastHistKey) return;
+  lastHistKey = key;
+  const ol = $("historyList"); ol.replaceChildren();
+  if (!s.history.length) { ol.append(el("li", "", t("nothingYet"))); return; }
+  for (const h of s.history) {
+    const li = el("li");
+    const img = el("img"); if (h.cover) img.src = thumb(h.cover); img.alt = ""; img.loading = "lazy";
+    const name = el("span", "t", h.title); name.append(el("small", "", h.artist));
+    const d = new Date(h.at * 1000);
+    const when = d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(lang, { day: "numeric", month: "short" });
+    li.append(img, name, el("span", "", when));
+    ol.append(li);
+  }
+}
+
+// ---- render principal
+function render() {
+  const s = state; if (!s) return;
+  const tr = s.track;
+  document.body.classList.toggle("spinning", s.status === "sonando" || s.status === "reconociendo");
+  $("title").textContent = tr ? tr.title : t("waiting");
+  $("artist").textContent = tr ? tr.artist : t("insertDisc");
+  const albumTxt = s.album ? s.album.title : (tr && tr.album) || "";
+  const year = (s.album && s.album.year) || (tr && tr.year) || "";
+  const num = s.album && s.track_index != null
+    ? t("trackOf", { n: s.album.tracks[s.track_index].number, total: s.album.tracks.length }) : "";
+  $("album").textContent = [albumTxt, year, num].filter(Boolean).join(" · ");
+  $("state").textContent = STATE_KEY[s.status] ? t(STATE_KEY[s.status]) : (tr && !s.confirmed ? t("nextGuess") : "");
+  document.title = tr ? `${tr.title} — ${tr.artist}` : t("pageTitle");
+  setCover((tr && tr.cover) || (s.album && s.album.cover) || "");
+
+  // Vista automática por canción: letra si hay, si no el disco (salvo que elijas otra).
+  const songKey = tr ? `${tr.title}|${tr.artist}` : null;
+  if (songKey !== viewFor) { viewFor = songKey; viewChosen = false; }
+  if (!viewChosen && s.lyrics && !s.lyrics.loading) {
+    const want = (s.lyrics.synced && s.lyrics.synced.length) || s.lyrics.plain ? "lyrics" : (s.album ? "disc" : "lyrics");
+    if (want !== view) setView(want, false);
+  }
+
+  const lvl = Math.max(0, Math.min(1, (s.level_db + 90) / 90));
+  $("level").style.width = `${lvl * 100}%`;
+  $("level").style.background = s.level_db > s.threshold_db ? "#7fd3a0" : "var(--faint)";
+  $("levelTxt").textContent = `${Math.round(s.level_db)} dB`;
+  $("error").textContent = s.error ? `${t("error")}: ${s.error}` : "";
+  const lb = s.listenbrainz;
+  $("lbChip").dataset.on = lb.connected && lb.enabled ? "1" : "0";
+  $("lbTxt").textContent = !lb.connected ? t("lbOff")
+    : !lb.enabled ? t("lbPaused")
+    : lb.last_listen ? `ListenBrainz ✓ ${lb.last_listen.title}` : `ListenBrainz · ${lb.username}`;
+
+  renderTracklist(s); renderHistory(s); renderLyrics(s);
+  if ($("settings").open) renderSettings(lb);
+  tick();
+}
+
+function tick() {
+  const s = state; if (!s) return;
+  const pos = currentPosition();
+  $("pos").textContent = fmt(pos);
+  $("dur").textContent = s.duration ? `-${fmt(Math.max(0, s.duration - (pos || 0)))}` : "–:––";
+  $("bar").style.width = pos != null && s.duration ? `${(pos / s.duration) * 100}%` : "0";
+  tickLyrics(pos);
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    state = await r.json(); receivedAt = performance.now();
+    render();
+  } catch {
+    $("state").textContent = t("noResponse");
+  }
+}
+
+// ---- pantalla completa: F11, doble clic en la carátula o el botón
+async function toggleFullscreen() {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.toggle_fullscreen) {
+    await window.pywebview.api.toggle_fullscreen();
+    document.body.classList.toggle("full");
+  } else if (document.fullscreenElement) {
+    await document.exitFullscreen();
+  } else {
+    await document.documentElement.requestFullscreen();
+  }
+  updateFullscreenLabel();
+}
+function updateFullscreenLabel() {
+  if (!(window.pywebview && window.pywebview.api)) document.body.classList.toggle("full", !!document.fullscreenElement);
+  const key = document.body.classList.contains("full") ? "exitFullscreen" : "fullscreenTitle";
+  $("fullscreen").title = t(key); $("fullscreen").setAttribute("aria-label", t(key));
+}
+document.addEventListener("fullscreenchange", updateFullscreenLabel);
+if (location.hash === "#full") document.body.classList.add("full");  // arrancó con --fullscreen
+$("fullscreen").onclick = toggleFullscreen;
+$("art").addEventListener("dblclick", toggleFullscreen);
+document.addEventListener("keydown", e => { if (e.key === "F11") { e.preventDefault(); toggleFullscreen(); } });
+
+// ---- controles y cursor se ocultan tras 3 s sin mover el ratón
+let idleTimer;
+function wake() {
+  document.body.classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (!$("settings").open) document.body.classList.add("idle"); }, 3000);
+}
+["mousemove", "mousedown", "keydown", "wheel"].forEach(ev => document.addEventListener(ev, wake, { passive: true }));
+wake();
+
+// ---- ajustes ListenBrainz
+async function lbAction(action, body) {
+  $("lbMsg").textContent = "…";
+  try {
+    const r = await fetch(`/api/listenbrainz/${action}`, { method: "POST",
+      headers: { "Content-Type": "application/json", "X-App": "repro" }, body: JSON.stringify(body || {}) });
+    const j = await r.json();
+    $("lbMsg").textContent = j.ok ? "" : `${t("error")}: ${t(j.error)}`;
+    if (state) { state.listenbrainz = j; renderSettings(j); }
+    return j;
+  } catch (e) { $("lbMsg").textContent = `${t("error")}: ${e}`; }
+}
+function renderSettings(lb) {
+  $("lbSetup").hidden = lb.connected;
+  $("lbDone").hidden = !lb.connected;
+  $("lbUser").textContent = lb.username || "";
+  $("lbEnabled").checked = lb.enabled;
+}
+$("openSettings").onclick = () => { $("lbMsg").textContent = ""; if (state) renderSettings(state.listenbrainz); setHistStep(0); $("settings").showModal(); };
+$("closeSettings").onclick = () => $("settings").close();
+
+// ---- borrar historial (doble confirmación)
+let histStep = 0;
+function renderHistSettings() {
+  const n = state ? state.history.length : 0;
+  $("histInfo").textContent = t(!n ? "historyEmpty" : n === 1 ? "historyCount1" : "historyCount", { n });
+  $("clearHist").disabled = !n;
+  $("histStart").hidden = histStep > 0;
+  $("histConfirm").hidden = histStep === 0;
+  if (histStep === 1) { $("histAsk").textContent = t(n === 1 ? "clearAsk1One" : "clearAsk1", { n }); $("histYes").textContent = t("clearYes1"); $("histYes").classList.remove("solid"); }
+  if (histStep === 2) { $("histAsk").textContent = t("clearAsk2", { n }); $("histYes").textContent = t("clearYes2"); $("histYes").classList.add("solid"); }
+}
+function setHistStep(step) {
+  histStep = step; renderHistSettings();
+  if (step === 2) {  // pausa breve: evita confirmar con un doble clic sin querer
+    $("histYes").disabled = true; setTimeout(() => { $("histYes").disabled = false; }, 1000);
+  } else { $("histYes").disabled = false; }
+}
+$("clearHist").onclick = () => setHistStep(1);
+$("histCancel").onclick = () => setHistStep(0);
+$("histYes").onclick = async () => {
+  if (histStep === 1) return setHistStep(2);
+  try {
+    const r = await fetch("/api/history/clear", { method: "POST", headers: { "X-App": "repro" } });
+    if (!r.ok) throw new Error(r.status);
+    if (state) state.history = [];
+    lastHistKey = null; render();
+    setHistStep(0);
+    $("histInfo").textContent = t("historyCleared");
+  } catch (e) { $("histAsk").textContent = `${t("error")}: ${e.message}`; }
+};
+$("settings").addEventListener("close", () => setHistStep(0));
+$("tokenLink").onclick = () => lbAction("token_page");
+$("connect").onclick = async () => {
+  const j = await lbAction("connect", { token: $("token").value });
+  if (j && j.ok) $("token").value = "";
+};
+$("disconnect").onclick = () => lbAction("disconnect");
+$("lbEnabled").onchange = e => lbAction("enabled", { enabled: e.target.checked });
+
+document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => setLanguage(b.dataset.lang)));
+applyLanguage();
+poll(); setInterval(poll, 1000); setInterval(tick, 200);
+}
+</script>
+</body>
+</html>

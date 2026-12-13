@@ -1,0 +1,13 @@
+# Entorno de Python
+.venv/
+__pycache__/
+*.pyc
+
+# Datos locales: caché, registro y ajustes (config.json guarda el token de ListenBrainz)
+cache/
+config.json
+config.tmp
+
+# Compilación del .exe (tools/build_exe.py)
+build/
+dist/
