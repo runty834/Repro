@@ -75,13 +75,13 @@ K5 Pro mientras el PC recibe una copia solo para reconocer la canción. El audio
 
 **Opción A: la app empaquetada (no necesita Python)**
 
-1. Descarga `Repro.zip` desde **Releases** y descomprímelo donde quieras.
+1. Descarga `Repro.zip` desde [Releases](https://github.com/runty834/Repro/releases/latest) y descomprímelo donde quieras.
 2. Abre `Repro.exe`. Puedes anclarlo a la barra de tareas o al menú Inicio.
 
 **Opción B: desde el código**
 
 ```powershell
-git clone <url-del-repositorio> Repro
+git clone https://github.com/runty834/Repro.git
 cd Repro
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
@@ -222,13 +222,13 @@ K5 Pro while the PC gets a copy only to recognize the song. The audio you listen
 
 **Option A: the packaged app (no Python needed)**
 
-1. Download `Repro.zip` from **Releases** and unzip it anywhere.
+1. Download `Repro.zip` from [Releases](https://github.com/runty834/Repro/releases/latest) and unzip it anywhere.
 2. Open `Repro.exe`. You can pin it to the taskbar or the Start menu.
 
 **Option B: from source**
 
 ```powershell
-git clone <repository-url> Repro
+git clone https://github.com/runty834/Repro.git
 cd Repro
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
