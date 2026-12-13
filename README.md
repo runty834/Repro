@@ -35,12 +35,25 @@ registrar lo que escuchas en [ListenBrainz](https://listenbrainz.org). La interf
 
 ### Requisitos
 
-**Hardware**
+**Audio: lo importante**
 
-- Un reproductor de CD, DVD o Blu-ray con **salida de audio analógica** (RCA rojo/blanco o minijack).
-- Un PC con **entrada de línea**: en muchas placas base es el jack **azul**. Sirve también una tarjeta de
-  sonido USB con entrada de línea. La entrada de **micrófono** (rosa) no sirve bien: es mono y distorsiona.
-- Un cable de la salida del reproductor a la entrada del PC, normalmente **2 RCA macho a jack 3,5 mm macho**.
+Repro no lee el disco: **escucha** el audio del reproductor. Solo necesita que ese audio llegue a Windows como
+un **dispositivo de grabación**, da igual el camino. Cualquier reproductor de CD, DVD o Blu-ray sirve si
+puedes llevar su sonido al PC:
+
+| Salida del reproductor | Cómo llega al PC |
+|---|---|
+| **Analógica** (RCA rojo/blanco o minijack) | A la **entrada de línea** del PC (en muchas placas base, el jack **azul**) o a una tarjeta de sonido USB con entrada de línea. Es lo más barato y es [mi montaje](#mi-montaje). |
+| **Óptica o coaxial** (S/PDIF) | A una tarjeta de sonido o interfaz USB con entrada S/PDIF. |
+| **HDMI** | Con una capturadora HDMI USB. Solo funciona si el reproductor permite enviar PCM por HDMI y la protección HDCP no lo bloquea. |
+
+> [!IMPORTANT]
+> - **La señal tiene que ser PCM estéreo.** Si usas una salida digital (óptica, coaxial o HDMI), elige **PCM**
+>   en el menú de audio del reproductor, no *Bitstream*. Repro no entiende Dolby Digital ni DTS sin decodificar.
+> - **Repro busca por defecto una entrada llamada "Line In".** Si tu dispositivo se llama distinto, arráncalo
+>   con `--device "parte del nombre"`, por ejemplo `--device "USB Audio"`. El nombre aparece en
+>   **Sonido → Grabar** de Windows.
+> - **No uses la entrada de micrófono** (el jack rosa): es mono y distorsiona con la señal de un reproductor.
 
 **Software**
 
@@ -152,6 +165,20 @@ cuando la escuchas la mitad (o 4 minutos). El token se guarda solo en tu equipo,
 - Solo funciona en Windows.
 - Desde el código, en el panel multimedia de Windows la app aparece como `pythonw`.
 
+### Funciones futuras
+
+Ideas para que Repro sirva a más gente, no solo a mi montaje:
+
+- [ ] **Elegir el dispositivo de entrada desde Ajustes**, sin tener que usar `--device`.
+- [ ] **Asistente de primera configuración:** detectar las entradas de audio, pedir que suene un CD, comprobar
+      que llega señal y ajustar solo el umbral de silencio.
+- [ ] **Más tipos de señal además de PCM estéreo**, como Dolby Digital o DTS, para reproductores que no
+      pueden enviar PCM.
+- [ ] **Versión para Mac y para Linux.**
+- [ ] **Más idiomas** en la interfaz.
+- [ ] **Instalador** con acceso directo, **`.exe` firmado** para que Windows no muestre el aviso de SmartScreen,
+      y **aviso de actualizaciones** cuando haya una versión nueva.
+
 ### Licencia
 
 [MIT](LICENSE).
@@ -182,12 +209,25 @@ log what you listen to on [ListenBrainz](https://listenbrainz.org). The interfac
 
 ### Requirements
 
-**Hardware**
+**Audio: what matters**
 
-- A CD, DVD or Blu-ray player with an **analog audio output** (red/white RCA or minijack).
-- A PC with a **line input**: on many motherboards it's the **blue** jack. A USB sound card with a line
-  input works too. The **microphone** input (pink) isn't suitable: it's mono and distorts.
-- A cable from the player's output to the PC's input, usually **2 male RCA to male 3.5 mm jack**.
+Repro doesn't read the disc: it **listens** to the player's audio. All it needs is for that audio to reach
+Windows as a **recording device**, however it gets there. Any CD, DVD or Blu-ray player works if you can get
+its sound into the PC:
+
+| Player output | How it reaches the PC |
+|---|---|
+| **Analog** (red/white RCA or minijack) | Into the PC's **line input** (on many motherboards, the **blue** jack) or a USB sound card with a line input. The cheapest option, and [my setup](#my-setup). |
+| **Optical or coaxial** (S/PDIF) | Into a USB sound card or audio interface with an S/PDIF input. |
+| **HDMI** | Through a USB HDMI capture card. Only works if the player can send PCM over HDMI and HDCP protection doesn't block it. |
+
+> [!IMPORTANT]
+> - **The signal must be stereo PCM.** If you use a digital output (optical, coaxial or HDMI), choose **PCM**
+>   in the player's audio menu, not *Bitstream*. Repro can't handle undecoded Dolby Digital or DTS.
+> - **By default Repro looks for an input named "Line In".** If your device has a different name, start it with
+>   `--device "part of the name"`, for example `--device "USB Audio"`. The name is shown under
+>   **Sound → Recording** in Windows.
+> - **Don't use the microphone input** (the pink jack): it's mono and distorts with a player's signal.
 
 **Software**
 
@@ -296,6 +336,19 @@ you've heard half of it (or 4 minutes). The token is stored only on your compute
   the library is updated.
 - Windows only.
 - When run from source, the app shows up as `pythonw` in the Windows media flyout.
+
+### Roadmap
+
+Ideas to make Repro useful to more people, not just my setup:
+
+- [ ] **Choose the input device in Settings**, without needing `--device`.
+- [ ] **First-run setup wizard:** detect audio inputs, ask you to play a CD, check that the signal arrives and
+      set the silence threshold automatically.
+- [ ] **More signal types besides stereo PCM**, such as Dolby Digital or DTS, for players that can't output PCM.
+- [ ] **macOS and Linux versions.**
+- [ ] **More interface languages.**
+- [ ] **Installer** with a shortcut, a **signed `.exe`** so Windows doesn't show the SmartScreen warning,
+      and an **update notice** when a new version is out.
 
 ### License
 
