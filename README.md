@@ -1,6 +1,6 @@
 <p align="center"><img src="app/static/icon.png" width="120" alt="Repro"></p>
 
-<h1 align="center">Repro</h1>
+<h1 align="center">Repro - CD player companion</h1>
 
 <p align="center">
 Lo que suena en tu CD, con carátula, letra sincronizada y lista de pistas.<br>
